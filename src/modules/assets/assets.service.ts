@@ -159,6 +159,7 @@ export async function createAsset(data: CreateAssetInput, createdById: string, c
   if (data.assigneeId && data.assigneeId !== createdById) {
     await grantAssetAccess(created.id, data.assigneeId, PermissionLevel.VIEW);
   }
+  await prisma.assetStatusHistory.create({ data: { assetId: created.id, status: created.status, enteredAt: created.createdAt } });
 
   await createAuditLog({ userId: createdById, action: 'CREATE', targetType: 'ASSET', targetId: created.id, ...ctx });
   emitEvent('asset.created', { id: created.id, assetId: created.assetId, name: created.name });
@@ -321,6 +322,14 @@ export async function updateAsset(id: string, data: UpdateAssetInput, userId: st
 
   if (data.assigneeId && data.assigneeId !== existing.assigneeId) {
     await grantAssetAccess(id, data.assigneeId, PermissionLevel.VIEW).catch(() => undefined);
+  }
+
+  if (data.status !== undefined && data.status !== existing.status) {
+    const changedAt = new Date();
+    await prisma.$transaction([
+      prisma.assetStatusHistory.updateMany({ where: { assetId: id, exitedAt: null }, data: { exitedAt: changedAt } }),
+      prisma.assetStatusHistory.create({ data: { assetId: id, status: data.status, enteredAt: changedAt } }),
+    ]);
   }
 
   await createAuditLog({ userId, action: 'EDIT', targetType: 'ASSET', targetId: id, ...ctx });

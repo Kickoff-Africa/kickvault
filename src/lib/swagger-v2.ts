@@ -297,4 +297,36 @@ export const v2Paths: Json = {
 
   // ── Reports ──
   '/reports/overview': { get: op('Reports', 'Organisation overview (MANAGER+)', { description: 'Asset mix and financial position, credential hygiene, request backlog and 30-day audit activity.' }) },
+  '/reports/credentials/health': { get: op('Reports', 'Credential inventory and health (MANAGER+)', { description: 'Counts by type and host, password-strength bands, and expiry previews. Secret values are never returned.' }) },
+  '/reports/credentials/weak-secrets': { get: op('Reports', 'List weak credentials (MANAGER+)', { params: [q('page', 'Page number'), q('limit', 'Page size, up to 100')], description: 'Returns credential metadata and strength only; never returns secret values.' }) },
+  '/reports/credentials/expiry-timeline': { get: op('Reports', 'Credential expiry timeline (MANAGER+)', { params: [q('bucket', 'expired, 7d, 30d, or no-expiry'), q('page', 'Page number'), q('limit', 'Page size')], description: 'Without a bucket, returns counts and three-item previews for each expiry group.' }) },
+  '/reports/credentials/activity': { get: op('Reports', 'Credential reveal and copy activity (MANAGER+)', { params: [q('days', 'Lookback window'), q('from', 'Start date'), q('to', 'End date')] }) },
+  '/reports/assets/inventory': { get: op('Reports', 'Asset inventory report (MANAGER+)', { params: [q('search', 'Search asset ID or name'), q('category', 'Category filter'), q('status', 'Status filter'), q('department', 'Department filter'), q('page', 'Page number'), q('limit', 'Page size')] }) },
+  '/reports/assets/valuation': { get: op('Reports', 'Asset valuation and depreciation (MANAGER+)', { params: [q('months', 'Projection horizon, 1 to 24 months')] }) },
+  '/reports/assets/utilization': { get: op('Reports', 'Asset status utilization (MANAGER+)', { params: [q('idleDays', 'Long-running asset threshold in days')] }) },
+  '/reports/assets/checkouts': { get: op('Reports', 'Checkout frequency and overdue checkouts (MANAGER+)', { params: [q('days', 'Lookback window'), q('from', 'Start date'), q('to', 'End date')] }) },
+  '/reports/users/activity': { get: op('Reports', 'Login and account activity (MANAGER+)') },
+  '/reports/access-sharing': { get: op('Reports', 'Access and sharing report (MANAGER+)', { params: [q('threshold', 'Over-sharing user threshold'), q('userId', 'Filter by shared user')] }) },
+  '/reports/roles-teams': { get: op('Reports', 'Role and team distribution (MANAGER+)') },
+  '/reports/compliance': { get: op('Reports', 'Compliance summary (MANAGER+)', { params: [q('days', 'Lookback window'), q('from', 'Start date'), q('to', 'End date')] }) },
+  '/reports/custom/fields': { get: op('Reports', 'List custom report sources and available columns') },
+  '/reports/custom/preview': { post: op('Reports', 'Preview a custom report (MANAGER+)', { body: obj({ source: str(), columns: { type: 'array', items: str() } }, ['source', 'columns']) }) },
+  '/reports/custom': {
+    get: op('Reports', 'List owned and shared reports'),
+    post: op('Reports', 'Save a custom report', { status: 201, body: obj({ name: str(), source: str(), columns: { type: 'array', items: str() } }, ['name', 'source', 'columns']) }),
+  },
+  '/reports/custom/{id}': {
+    get: op('Reports', 'Get a saved report', { params: [idParam()] }),
+    patch: op('Reports', 'Edit a saved report', { params: [idParam()] }),
+    delete: op('Reports', 'Delete a saved report', { status: 204, params: [idParam()] }),
+  },
+  '/reports/custom/{id}/run': { post: op('Reports', 'Run a saved report', { params: [idParam()] }) },
+  '/reports/custom/{id}/export': { get: op('Reports', 'Export a saved report as CSV or PDF', { params: [idParam(), q('format', 'csv or pdf')] }) },
+  '/reports/custom/{id}/shares': { post: op('Reports', 'Share a report with a user or role', { status: 201, params: [idParam()] }) },
+  '/reports/custom/{id}/shares/{shareId}': { delete: op('Reports', 'Revoke report access', { status: 204, params: [idParam(), { name: 'shareId', in: 'path', required: true, schema: { type: 'string' } }] }) },
+  '/reports/custom/{id}/schedule': {
+    put: op('Reports', 'Create or update a report schedule', { params: [idParam()] }),
+    delete: op('Reports', 'Remove a report schedule', { status: 204, params: [idParam()] }),
+  },
+  '/reports/schedules': { get: op('Reports', 'List scheduled reports') },
 };
