@@ -157,6 +157,7 @@ export async function importAssets(csv: string, userId: string, ctx: Ctx = {}) {
         },
         select: { id: true },
       });
+      await tx.assetStatusHistory.create({ data: { assetId: asset.id, status: r.status as 'ACTIVE', enteredAt: new Date() } });
       await tx.assetAccess.create({ data: { userId, assetId: asset.id, permission: PermissionLevel.MANAGE } });
       if (r.assigneeId && r.assigneeId !== userId) {
         await tx.assetAccess.create({ data: { userId: r.assigneeId, assetId: asset.id, permission: PermissionLevel.VIEW } });

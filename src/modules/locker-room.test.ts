@@ -1002,9 +1002,63 @@ describeWithDb('Reports & dashboard', () => {
     expect(dash.body.assetsByStatus).toEqual([{ status: 'ACTIVE', count: 2 }]);
   });
 
+  it('serves credential health and safe custom report preview, sharing and schedule APIs', async () => {
+    const admin = await user('SUPER_ADMIN');
+    const member = await user('MEMBER');
+    const secret = 'abc';
+    const c = await credential(admin, { friendlyName: 'Weak API Token', credType: 'TOKEN', systemHost: 'AWS', secret });
+    await asset(admin, { purchaseCost: 1_000, purchaseDate: '2024-01-01', usefulLifeYears: 5 });
+    const adminHeader = await as(admin);
+
+    const health = await request(app).get('/api/reports/credentials/health').set(adminHeader).expect(200);
+    expect(health.body).toMatchObject({ total: 1 });
+    expect(health.body.byType.find((row: any) => row.value === 'TOKEN')).toMatchObject({ count: 1, percentage: 100 });
+    expect(health.body.bySystemHost[0]).toMatchObject({ systemHost: 'AWS', count: 1 });
+    expect(health.body.passwordHealth.byStrength.find((row: any) => row.value === 'WEAK').count).toBe(1);
+    expect(health.body.expiryTimeline.find((row: any) => row.value === 'no-expiry').count).toBe(1);
+    expect(JSON.stringify(health.body)).not.toContain(secret);
+
+    const valuation = await request(app).get('/api/reports/assets/valuation').set(adminHeader).expect(200);
+    expect(valuation.body.totals.declaredValue).toBe(1_000);
+    expect(valuation.body.projectedBookValue).toHaveLength(12);
+    const utilization = await request(app).get('/api/reports/assets/utilization').set(adminHeader).expect(200);
+    expect(utilization.body.byStatus.find((row: any) => row.status === 'ACTIVE').count).toBe(1);
+    expect((await request(app).get('/api/reports/assets/inventory').set(adminHeader).expect(200)).body.total).toBe(1);
+    for (const path of [
+      '/api/reports/credentials/activity', '/api/reports/assets/checkouts', '/api/reports/users/activity',
+      '/api/reports/access-sharing', '/api/reports/roles-teams', '/api/reports/compliance',
+    ]) await request(app).get(path).set(adminHeader).expect(200);
+
+    const weak = await request(app).get('/api/reports/credentials/weak-secrets').set(adminHeader).expect(200);
+    expect(weak.body.credentials).toEqual([expect.objectContaining({ id: c.id, friendlyName: 'Weak API Token', strength: 'WEAK' })]);
+    expect(JSON.stringify(weak.body)).not.toContain(secret);
+    expect((await request(app).get('/api/reports/credentials/health').set(await as(member))).status).toBe(403);
+
+    const config = { source: 'credentials', columns: ['friendlyName', 'systemHost', 'passwordHealth'], filters: [], sortDirection: 'asc' };
+    const preview = await request(app).post('/api/reports/custom/preview').set(adminHeader).send(config).expect(200);
+    expect(preview.body.rows).toEqual([{ friendlyName: 'Weak API Token', systemHost: 'AWS', passwordHealth: 'Weak' }]);
+    expect(JSON.stringify(preview.body)).not.toContain(secret);
+
+    const saved = await request(app).post('/api/reports/custom').set(adminHeader).send({ ...config, name: 'Credential health' }).expect(201);
+    const reportId = saved.body.report.id;
+    await request(app).post(`/api/reports/custom/${reportId}/shares`).set(adminHeader).send({ userId: member.id, permission: 'RUN' }).expect(201);
+    const sharedRun = await request(app).post(`/api/reports/custom/${reportId}/run`).set(await as(member)).expect(200);
+    expect(sharedRun.body.rows).toEqual(preview.body.rows);
+
+    const schedule = await request(app).put(`/api/reports/custom/${reportId}/schedule`).set(adminHeader).send({
+      frequency: 'DAILY', time: '08:00', timezone: 'Africa/Lagos', format: 'PDF', recipients: ['reports@example.com'],
+    }).expect(200);
+    expect(schedule.body.schedule).toMatchObject({ frequency: 'DAILY', time: '08:00', recipients: ['reports@example.com'], enabled: true });
+  });
+
   it('serves the merged OpenAPI document with the v2 endpoints', async () => {
     const res = await request(app).get('/docs.json').expect(200);
-    for (const p of ['/assets/{id}/dispose', '/teams', '/requests/{id}/approve', '/api-keys', '/alert-rules', '/webhooks', '/users/me/2fa/setup', '/audit-logs/facets']) {
+    for (const p of [
+      '/assets/{id}/dispose', '/teams', '/requests/{id}/approve', '/api-keys', '/alert-rules', '/webhooks', '/users/me/2fa/setup', '/audit-logs/facets',
+      '/reports/credentials/health', '/reports/credentials/weak-secrets', '/reports/assets/valuation', '/reports/assets/utilization',
+      '/reports/credentials/activity', '/reports/access-sharing', '/reports/roles-teams', '/reports/compliance', '/reports/custom/preview',
+      '/reports/custom/{id}/schedule', '/reports/schedules',
+    ]) {
       expect(res.body.paths).toHaveProperty([p]);
     }
     expect(res.body.components.schemas.PermissionLevel.enum).toEqual(['VIEW', 'COPY', 'EDIT', 'MANAGE']);

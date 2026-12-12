@@ -317,6 +317,11 @@ export async function disposeAsset(assetId: string, input: DisposeInput, userId:
     },
   });
 
+  await prisma.$transaction([
+    prisma.assetStatusHistory.updateMany({ where: { assetId, exitedAt: null }, data: { exitedAt: disposedAt } }),
+    prisma.assetStatusHistory.create({ data: { assetId, status: 'DISPOSED', enteredAt: disposedAt } }),
+  ]);
+
   await createAuditLog({
     userId,
     action: 'DISPOSAL',

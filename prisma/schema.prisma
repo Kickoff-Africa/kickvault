@@ -106,6 +106,23 @@ enum IntegrationProvider {
   TEAMS
 }
 
+enum ReportFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum ReportFormat {
+  PDF
+  CSV
+  XLSX
+}
+
+enum ReportPermission {
+  RUN
+  MANAGE
+}
+
 // ─── Users ───────────────────────────────────────────────────────────────────
 
 model User {
@@ -151,6 +168,8 @@ model User {
   apiKeys          ApiKey[]
   loginEvents      LoginEvent[]
   requests         AccessRequest[]    @relation("RequestRequester")
+  ownedReports     SavedReport[]       @relation("ReportOwner")
+  reportShares     SavedReportShare[]
 
   @@map("users")
 }
@@ -286,6 +305,7 @@ model Asset {
   attachments    AssetAttachment[]
   teamAssets     TeamAsset[]
   requests       AccessRequest[]
+  statusHistory  AssetStatusHistory[]
 
   @@index([assetId])
   @@index([categoryId])
@@ -315,6 +335,20 @@ model AssetCheckout {
   @@index([assigneeId])
   @@index([returnedAt, dueDate])
   @@map("asset_checkouts")
+}
+
+model AssetStatusHistory {
+  id        String     @id @default(cuid())
+  assetId   String     @map("asset_id")
+  status    AssetStatus
+  enteredAt DateTime   @default(now()) @map("entered_at")
+  exitedAt  DateTime?  @map("exited_at")
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, enteredAt])
+  @@index([status, enteredAt])
+  @@map("asset_status_history")
 }
 
 model AssetServiceRecord {
@@ -586,6 +620,66 @@ model Integration {
   connectedAt  DateTime            @default(now()) @map("connected_at")
 
   @@map("integrations")
+}
+
+model SavedReport {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  source      String
+  config      Json
+  createdById String   @map("created_by_id")
+  lastRunAt   DateTime? @map("last_run_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  createdBy User               @relation("ReportOwner", fields: [createdById], references: [id], onDelete: Cascade)
+  shares    SavedReportShare[]
+  schedule  ScheduledReport?
+
+  @@index([createdById])
+  @@map("saved_reports")
+}
+
+model SavedReportShare {
+  id        String           @id @default(cuid())
+  reportId  String           @map("report_id")
+  userId    String?          @map("user_id")
+  role      Role?
+  permission ReportPermission @default(RUN)
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  report SavedReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  user   User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([reportId, userId])
+  @@unique([reportId, role])
+  @@index([userId])
+  @@map("saved_report_shares")
+}
+
+model ScheduledReport {
+  id          String          @id @default(cuid())
+  reportId    String          @unique @map("report_id")
+  frequency   ReportFrequency
+  dayOfWeek   Int?            @map("day_of_week")
+  dayOfMonth  Int?            @map("day_of_month")
+  time        String          @default("08:00")
+  timezone    String          @default("Africa/Lagos")
+  format      ReportFormat    @default(PDF)
+  recipients  String[]
+  enabled     Boolean         @default(true)
+  nextRunAt   DateTime?       @map("next_run_at")
+  lastRunAt   DateTime?       @map("last_run_at")
+  lastStatus  String?         @map("last_status")
+  lastError   String?         @map("last_error")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  report SavedReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, nextRunAt])
+  @@map("scheduled_reports")
 }
 
 // ─── ACL Join Tables ─────────────────────────────────────────────────────────
