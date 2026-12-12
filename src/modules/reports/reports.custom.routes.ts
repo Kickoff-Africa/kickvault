@@ -10,7 +10,8 @@ import { renderTablePdf } from '../assets/assets.documents.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors.js';
 
 const router = Router();
-router.use(authenticate);
+router.use('/api/reports/custom', authenticate);
+router.use('/api/reports/schedules', authenticate);
 
 const sourceNames = ['assets', 'credentials', 'users', 'audit-logs'] as const;
 const operators = ['equals', 'not-equals', 'contains', 'greater-than', 'less-than', 'before', 'after'] as const;
