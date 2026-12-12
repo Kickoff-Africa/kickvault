@@ -118,8 +118,8 @@ function matches(value: unknown, operator: typeof operators[number], expected: s
   if (operator === 'contains') return String(value ?? '').toLocaleLowerCase().includes(String(expected).toLocaleLowerCase());
   if (operator === 'equals') return String(value ?? '').toLocaleLowerCase() === String(expected).toLocaleLowerCase();
   if (operator === 'not-equals') return String(value ?? '').toLocaleLowerCase() !== String(expected).toLocaleLowerCase();
-  const actual = value instanceof Date ? value.getTime() : Number(value);
-  const target = expected instanceof Date ? expected.getTime() : typeof expected === 'number' ? expected : Date.parse(String(expected));
+  const actual = typeof value === 'object' && value !== null && value instanceof Date ? value.getTime() : Number(value);
+  const target = typeof expected === 'number' ? expected : Date.parse(String(expected));
   if (!Number.isFinite(actual) || !Number.isFinite(target)) return false;
   if (operator === 'greater-than' || operator === 'after') return actual > target;
   return actual < target;
