@@ -21,6 +21,7 @@ async function sendEmail(payload: {
   subject: string;
   text: string;
   html: string;
+  attachments?: { filename: string; contentType: string; content: Buffer }[];
 }): Promise<void> {
   const res = await _fetch(env.USESEND_API_URL, {
     method: 'POST',
@@ -34,6 +35,13 @@ async function sendEmail(payload: {
       subject: payload.subject,
       text: payload.text,
       html: payload.html,
+      ...(payload.attachments && {
+        attachments: payload.attachments.map((attachment) => ({
+          filename: attachment.filename,
+          contentType: attachment.contentType,
+          content: attachment.content.toString('base64'),
+        })),
+      }),
     }),
   });
 
@@ -137,5 +145,19 @@ export async function sendAlertTriggeredEmail(
     subject: `Kick Vault alert: ${ruleName}`,
     text: line,
     html: `<p><strong>Alert rule triggered:</strong> ${esc(ruleName)}</p><p>${esc(line)}</p>`,
+  });
+}
+
+export async function sendScheduledReportEmail(
+  to: string,
+  reportName: string,
+  attachment: { filename: string; contentType: string; content: Buffer },
+): Promise<void> {
+  await sendEmail({
+    to,
+    subject: `Scheduled report: ${reportName}`,
+    text: `Your scheduled report "${reportName}" is attached.`,
+    html: `<p>Your scheduled report <strong>${esc(reportName)}</strong> is attached.</p>`,
+    attachments: [attachment],
   });
 }

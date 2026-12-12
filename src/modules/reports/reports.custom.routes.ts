@@ -62,7 +62,15 @@ function atZonedTime(year: number, month: number, day: number, hour: number, min
   return new Date(timestamp);
 }
 
-function nextScheduleRun(schedule: z.infer<typeof scheduleSchema>, now: Date): Date {
+type ScheduleTiming = {
+  frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+  dayOfWeek?: number | null;
+  dayOfMonth?: number | null;
+  time: string;
+  timezone: string;
+};
+
+export function calculateNextScheduleRun(schedule: ScheduleTiming, now: Date): Date {
   let localNow: ReturnType<typeof zonedParts>;
   try {
     localNow = zonedParts(now, schedule.timezone);
@@ -217,7 +225,7 @@ router.put('/api/reports/custom/:id/schedule', async (req: Request, res: Respons
   const body = parse(scheduleSchema, req.body);
   if (body.frequency === 'WEEKLY' && body.dayOfWeek === undefined) throw new ValidationError('dayOfWeek is required for weekly schedules');
   if (body.frequency === 'MONTHLY' && body.dayOfMonth === undefined) throw new ValidationError('dayOfMonth is required for monthly schedules');
-  const nextRunAt = body.enabled ? nextScheduleRun(body, new Date()) : null;
+  const nextRunAt = body.enabled ? calculateNextScheduleRun(body, new Date()) : null;
   const schedule = await prisma.scheduledReport.upsert({
     where: { reportId: report.id },
     create: { reportId: report.id, ...body, nextRunAt },
@@ -241,14 +249,28 @@ router.get('/api/reports/schedules', async (req: Request, res: Response) => {
 router.get('/api/reports/custom/:id/export', async (req: Request, res: Response) => {
   const report = await getReport(req.params.id as string, req.user!.id, req.user!.role as string);
   const config = parse(configSchema, report.config);
+  const format = parse(exportFormatSchema, req.query.format);
+  const file = await renderSavedReportFile(report.id, report.name, config, format);
+  res.setHeader('Content-Type', file.contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+  res.send(file.content);
+});
+
+export async function renderSavedReportFile(reportId: string, name: string, rawConfig: unknown, format: 'pdf' | 'csv') {
+  const config = parse(configSchema, rawConfig);
   const result = await runConfig(config);
   const headers = config.columns;
   const rows = result.rows.map((row) => headers.map((header) => String(row[header] ?? '')));
-  const format = parse(exportFormatSchema, req.query.format);
-  const body = format === 'pdf' ? await renderTablePdf(report.name, headers, rows) : [headers.join(','), ...rows.map((row) => row.map(csvEscape).join(','))].join('\n');
-  res.setHeader('Content-Type', format === 'pdf' ? 'application/pdf' : 'text/csv');
-  res.setHeader('Content-Disposition', `attachment; filename="${report.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.${format}"`);
-  res.send(body);
-});
+  const safeName = name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'report';
+  const content = format === 'pdf'
+    ? await renderTablePdf(name, headers, rows)
+    : [headers.join(','), ...rows.map((row) => row.map(csvEscape).join(','))].join('\n');
+  return {
+    reportId,
+    filename: `${safeName}.${format}`,
+    contentType: format === 'pdf' ? 'application/pdf' : 'text/csv',
+    content: Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8'),
+  };
+}
 
 export { router as reportsCustomRoutes };
