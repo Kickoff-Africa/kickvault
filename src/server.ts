@@ -5,6 +5,7 @@ import { logger } from './lib/logger.js';
 import { seedSuperAdmin } from './lib/seed.js';
 import { verifySmtp } from './services/email.service.js';
 import { expireOverdueCheckouts } from './modules/assets/assets.lifecycle.service.js';
+import { startScheduledReportWorker } from './modules/reports/reports.scheduler.service.js';
 
 await seedSuperAdmin();
 await verifySmtp();
@@ -22,10 +23,12 @@ const sweep = () =>
 void sweep();
 const sweepTimer = setInterval(sweep, CHECKOUT_SWEEP_MS);
 sweepTimer.unref();
+const scheduledReportTimer = startScheduledReportWorker();
 
 async function shutdown(signal: string) {
   logger.info(`${signal} received, shutting down...`);
   clearInterval(sweepTimer);
+  clearInterval(scheduledReportTimer);
   server.close(async () => {
     await prisma.$disconnect();
     logger.info('Server closed');

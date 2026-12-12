@@ -7,6 +7,7 @@ import { signAccessToken } from '../services/token.service.js';
 import { setFetch } from '../services/email.service.js';
 import { setEventFetch } from '../services/events.service.js';
 import { expireOverdueCheckouts } from './assets/assets.lifecycle.service.js';
+import { processDueScheduledReports } from './reports/reports.scheduler.service.js';
 import { totpCode } from '../lib/totp.js';
 import type { Role } from '@prisma/client';
 
@@ -1046,9 +1047,22 @@ describeWithDb('Reports & dashboard', () => {
     expect(sharedRun.body.rows).toEqual(preview.body.rows);
 
     const schedule = await request(app).put(`/api/reports/custom/${reportId}/schedule`).set(adminHeader).send({
-      frequency: 'DAILY', time: '08:00', timezone: 'Africa/Lagos', format: 'PDF', recipients: ['reports@example.com'],
+      frequency: 'DAILY', time: '08:00', timezone: 'Africa/Lagos', format: 'CSV', recipients: ['reports@example.com'],
     }).expect(200);
-    expect(schedule.body.schedule).toMatchObject({ frequency: 'DAILY', time: '08:00', recipients: ['reports@example.com'], enabled: true });
+    expect(schedule.body.schedule).toMatchObject({ frequency: 'DAILY', time: '08:00', format: 'CSV', recipients: ['reports@example.com'], enabled: true });
+
+    await prisma.scheduledReport.update({ where: { id: schedule.body.schedule.id }, data: { nextRunAt: new Date(Date.now() - 60_000) } });
+    const outbound = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ emailId: 'scheduled-report-test' }) });
+    setFetch(outbound as unknown as typeof fetch);
+    expect(await processDueScheduledReports()).toBe(1);
+    const sentEmail = JSON.parse(outbound.mock.calls[0][1].body);
+    expect(sentEmail.to).toBe('reports@example.com');
+    expect(sentEmail.attachments[0].filename).toBe('credential-health.csv');
+    expect(Buffer.from(sentEmail.attachments[0].content, 'base64').toString('utf8')).toContain('Weak API Token');
+    const processed = await prisma.scheduledReport.findUniqueOrThrow({ where: { id: schedule.body.schedule.id } });
+    expect(processed.lastStatus).toBe('SUCCESS');
+    expect(processed.lastRunAt).not.toBeNull();
+    expect(processed.nextRunAt!.getTime()).toBeGreaterThan(Date.now());
   });
 
   it('serves the merged OpenAPI document with the v2 endpoints', async () => {
