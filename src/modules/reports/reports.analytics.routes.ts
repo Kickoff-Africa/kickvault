@@ -253,7 +253,17 @@ router.get('/api/reports/access-sharing', authenticate, requireRole('MANAGER'), 
         id: true, friendlyName: true, systemHost: true, createdById: true,
         createdBy: { select: { id: true, name: true } },
         credentialAccess: { select: { userId: true, permission: true, user: { select: { id: true, name: true } } } },
-        teamCredentials: { select: { permission: true, team: { select: { name: true, members: { select: { userId: true, user: { select: { id: true, name: true } } } } } } },
+        teamCredentials: {
+          select: {
+            permission: true,
+            team: {
+              select: {
+                name: true,
+                members: { select: { userId: true, user: { select: { id: true, name: true } } } },
+              },
+            },
+          },
+        },
       },
     }),
     prisma.asset.findMany({
@@ -262,7 +272,17 @@ router.get('/api/reports/access-sharing', authenticate, requireRole('MANAGER'), 
         id: true, name: true, assetId: true, location: true, createdById: true,
         createdBy: { select: { id: true, name: true } },
         assetAccess: { select: { userId: true, permission: true, user: { select: { id: true, name: true } } } },
-        teamAssets: { select: { permission: true, team: { select: { name: true, members: { select: { userId: true, user: { select: { id: true, name: true } } } } } } },
+        teamAssets: {
+          select: {
+            permission: true,
+            team: {
+              select: {
+                name: true,
+                members: { select: { userId: true, user: { select: { id: true, name: true } } } },
+              },
+            },
+          },
+        },
       },
     }),
   ]);
