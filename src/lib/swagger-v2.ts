@@ -329,4 +329,15 @@ export const v2Paths: Json = {
     delete: op('Reports', 'Remove a report schedule', { status: 204, params: [idParam()] }),
   },
   '/reports/schedules': { get: op('Reports', 'List scheduled reports') },
+
+  // ── Settings ──
+  '/settings/billing': {
+    get: op('Settings', 'Get billing plan, usage and limits (SUPER_ADMIN)'),
+    patch: op('Settings', 'Update billing configuration (SUPER_ADMIN)', { body: obj({ plan: str({ enum: ['BASIC', 'PRO', 'ENTERPRISE'] }), billingEmail: str({ format: 'email' }), receiptEmail: str({ format: 'email' }) }) }),
+  },
+  '/settings/billing/paystack/manage': { post: op('Settings', 'Open the configured Paystack billing portal (SUPER_ADMIN)') },
+  '/settings/organization': {
+    get: op('Settings', 'Get organization and SSO settings (SUPER_ADMIN)'),
+    patch: op('Settings', 'Update organization and SSO settings (SUPER_ADMIN)', { body: obj({ name: str(), tenantDomain: str(), ssoEnabled: { type: 'boolean' }, ssoProvider: str({ enum: ['GOOGLE_WORKSPACE', 'MICROSOFT_ENTRA'] }), defaultRole: str({ enum: ['SUPER_ADMIN', 'MANAGER', 'MEMBER', 'VIEWER'] }), enforceSso: { type: 'boolean' } }) }),
+  },
 };
