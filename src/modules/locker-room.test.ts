@@ -30,6 +30,9 @@ beforeAll(async () => {
 
 async function wipe() {
   await basePrisma.$executeRawUnsafe('TRUNCATE TABLE "audit_logs" CASCADE');
+  await prisma.apiUsageMonthly.deleteMany();
+  await prisma.billingSettings.updateMany({ data: { plan: 'BASIC', billingEmail: null, receiptEmail: null, paystackCustomerCode: null, paystackSubscriptionCode: null, paystackManagementUrl: null, nextBillingAt: null } });
+  await prisma.organizationSettings.updateMany({ data: { name: 'Kickoff Africa', tenantDomain: null, ssoEnabled: false, ssoProvider: null, defaultRole: 'MEMBER', enforceSso: false } });
   await prisma.accessRequest.deleteMany();
   await prisma.alertEvent.deleteMany();
   await prisma.alertRule.deleteMany();
@@ -1065,6 +1068,30 @@ describeWithDb('Reports & dashboard', () => {
     expect(processed.nextRunAt!.getTime()).toBeGreaterThan(Date.now());
   });
 
+  it('serves billing and organization settings to SUPER_ADMIN only', async () => {
+    const admin = await user('SUPER_ADMIN');
+    const manager = await user('MANAGER');
+    const adminHeader = await as(admin);
+
+    const billing = await request(app).get('/api/settings/billing').set(adminHeader).expect(200);
+    expect(billing.body).toMatchObject({ plan: 'BASIC', currency: 'NGN', paymentProvider: 'PAYSTACK' });
+    expect(billing.body.planComparison.BASIC.features).toMatchObject({ users: 10, assets: 50, credentials: 50 });
+    expect((await request(app).get('/api/settings/billing').set(await as(manager))).status).toBe(403);
+
+    await request(app).patch('/api/settings/billing').set(adminHeader).send({ plan: 'PRO', billingEmail: 'billing@kickoff.africa', receiptEmail: 'receipts@kickoff.africa' }).expect(200);
+    expect((await request(app).get('/api/settings/billing').set(adminHeader)).body).toMatchObject({ plan: 'PRO', billingEmail: 'billing@kickoff.africa', receiptEmail: 'receipts@kickoff.africa' });
+
+    const organization = await request(app).patch('/api/settings/organization').set(adminHeader).send({
+      name: 'Kickoff Africa', tenantDomain: 'kickoff.africa', ssoEnabled: true,
+      ssoProvider: 'GOOGLE_WORKSPACE', defaultRole: 'MEMBER', enforceSso: true,
+    }).expect(200);
+    expect(organization.body).toMatchObject({ tenantDomain: 'kickoff.africa', ssoEnabled: true, ssoProvider: 'GOOGLE_WORKSPACE', enforceSso: true });
+
+    await request(app).post('/api/settings/billing/paystack/manage').set(adminHeader).expect(404);
+    await request(app).patch('/api/settings/billing').set(adminHeader).send({ paystackManagementUrl: 'https://paystack.com/manage/test' }).expect(200);
+    expect((await request(app).post('/api/settings/billing/paystack/manage').set(adminHeader).expect(200)).body).toMatchObject({ provider: 'PAYSTACK', url: 'https://paystack.com/manage/test' });
+  });
+
   it('serves the merged OpenAPI document with the v2 endpoints', async () => {
     const res = await request(app).get('/docs.json').expect(200);
     for (const p of [
@@ -1072,6 +1099,7 @@ describeWithDb('Reports & dashboard', () => {
       '/reports/credentials/health', '/reports/credentials/weak-secrets', '/reports/assets/valuation', '/reports/assets/utilization',
       '/reports/credentials/activity', '/reports/access-sharing', '/reports/roles-teams', '/reports/compliance', '/reports/custom/preview',
       '/reports/custom/{id}/schedule', '/reports/schedules',
+      '/settings/billing', '/settings/billing/paystack/manage', '/settings/organization',
     ]) {
       expect(res.body.paths).toHaveProperty([p]);
     }

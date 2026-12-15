@@ -40,6 +40,13 @@ async function authenticateApiKey(req: Request, key: string): Promise<void> {
   req.user = { id: row.user.id, role: row.user.role };
   req.apiKey = { id: row.id, scope: row.scope };
 
+  const month = new Date().toISOString().slice(0, 7);
+  await prisma.apiUsageMonthly.upsert({
+    where: { month },
+    create: { month, apiCalls: 1 },
+    update: { apiCalls: { increment: 1 } },
+  });
+
   const now = Date.now();
   if (now - (lastUpdateCache.get(row.id) ?? 0) > UPDATE_THRESHOLD_MS) {
     lastUpdateCache.set(row.id, now);

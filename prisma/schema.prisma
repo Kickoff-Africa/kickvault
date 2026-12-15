@@ -118,6 +118,17 @@ enum ReportFormat {
   XLSX
 }
 
+enum BillingPlan {
+  BASIC
+  PRO
+  ENTERPRISE
+}
+
+enum SsoProvider {
+  GOOGLE_WORKSPACE
+  MICROSOFT_ENTRA
+}
+
 enum ReportPermission {
   RUN
   MANAGE
@@ -656,6 +667,44 @@ model SavedReportShare {
   @@unique([reportId, role])
   @@index([userId])
   @@map("saved_report_shares")
+}
+
+model OrganizationSettings {
+  id             String       @id @default("organization")
+  name           String       @default("Kickoff Africa")
+  tenantDomain   String?      @map("tenant_domain")
+  ssoEnabled     Boolean      @default(false) @map("sso_enabled")
+  ssoProvider    SsoProvider? @map("sso_provider")
+  defaultRole    Role         @default(MEMBER) @map("default_role")
+  enforceSso     Boolean      @default(false) @map("enforce_sso")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  @@map("organization_settings")
+}
+
+model BillingSettings {
+  id                    String      @id @default("billing")
+  plan                  BillingPlan @default(BASIC)
+  billingEmail          String?
+  receiptEmail          String?
+  paymentProvider       String      @default("PAYSTACK") @map("payment_provider")
+  paystackCustomerCode  String?     @map("paystack_customer_code")
+  paystackSubscriptionCode String? @map("paystack_subscription_code")
+  paystackManagementUrl String?     @map("paystack_management_url")
+  nextBillingAt         DateTime?   @map("next_billing_at")
+  createdAt             DateTime    @default(now()) @map("created_at")
+  updatedAt             DateTime    @updatedAt @map("updated_at")
+
+  @@map("billing_settings")
+}
+
+model ApiUsageMonthly {
+  month    String @id
+  apiCalls Int    @default(0) @map("api_calls")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("api_usage_monthly")
 }
 
 model ScheduledReport {

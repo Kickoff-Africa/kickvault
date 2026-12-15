@@ -24,6 +24,7 @@ import { registerAlertEngine } from './modules/alert-rules/alert-rules.service.j
 import { webhooksRoutes } from './modules/webhooks/webhooks.routes.js';
 import { integrationsRoutes } from './modules/integrations/integrations.routes.js';
 import { reportsRoutes } from './modules/reports/reports.routes.js';
+import { settingsRoutes } from './modules/settings/settings.routes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { registerSwagger } from './lib/swagger.js';
 
@@ -92,6 +93,7 @@ app.use(alertRulesRoutes);
 app.use(webhooksRoutes);
 app.use(integrationsRoutes);
 app.use(reportsRoutes);
+app.use(settingsRoutes);
 registerAlertEngine();
 registerSwagger(app);
 app.use(errorHandler);
